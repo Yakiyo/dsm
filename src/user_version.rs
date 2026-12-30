@@ -1,4 +1,4 @@
-use crate::alias::Alias;
+use crate::alias::{Alias, alias_path};
 use crate::http;
 use anyhow::Context;
 use dart_semver::{Channel, Version as DartVersion};
@@ -30,7 +30,8 @@ impl UserVersion {
         } else if let Ok(v) = DartVersion::parse(lowercased.trim_start_matches('v')) {
             return Ok(Self::Version(v));
         }
-        Ok(Self::Alias(lowercased))
+        // aliases are stored with the case they were created with
+        Ok(Self::Alias(s.to_string()))
     }
 
     /// Version to string
@@ -42,12 +43,17 @@ impl UserVersion {
         }
     }
 
-    /// Convert an alias to a version
-    pub fn to_version(&self, dirs: Option<path::PathBuf>) -> anyhow::Result<DartVersion> {
+    /// Convert to a version. Aliases are looked up in `aliases_dir`
+    pub fn to_version<P: AsRef<path::Path>>(&self, aliases_dir: P) -> anyhow::Result<DartVersion> {
         match self {
             UserVersion::Version(a) => Ok(*a),
             UserVersion::Alias(a) => {
-                let alias: Alias = dirs.unwrap().join(a).as_path().try_into()?;
+                let alias: Alias = alias_path(aliases_dir, a)?
+                    .as_path()
+                    .try_into()
+                    .with_context(|| {
+                        format!("`{a}` is not a valid version or an existing alias")
+                    })?;
                 Ok(alias.version)
             }
             UserVersion::Latest(c) => UserVersion::resolve_latest(c),
@@ -122,5 +128,19 @@ mod tests {
         let latest = latest.unwrap();
         let version = DartVersion::parse(latest).unwrap();
         assert!(version.is_stable());
+    }
+
+    #[test]
+    fn alias_resolves_to_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let (installs, aliases) = (dir.path().join("installs"), dir.path().join("aliases"));
+        std::fs::create_dir_all(installs.join("3.0.3")).unwrap();
+        let version = DartVersion::parse("3.0.3").unwrap();
+        crate::alias::create_alias(aliases.clone(), installs, &version, "Pinned").unwrap();
+
+        let resolve = |s: &str| UserVersion::parse(s).unwrap().to_version(&aliases);
+        assert_eq!(resolve("Pinned").unwrap(), version);
+        assert_eq!(resolve("v3.0.3").unwrap(), version);
+        assert!(resolve("missing").is_err());
     }
 }

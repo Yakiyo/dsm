@@ -18,7 +18,7 @@ pub struct Use {
 impl super::Command for Use {
     fn run(self, config: Config) -> anyhow::Result<()> {
         // let dirs = config.root_with_default();
-        let version = self.version.to_version(Some(config.installation_dir()))?;
+        let version = self.version.to_version(config.aliases_dir())?;
         let version_path = config.installation_dir().join(version.to_str());
         if !version_path.exists() {
             return Err(anyhow::anyhow!(

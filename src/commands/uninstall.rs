@@ -20,7 +20,7 @@ impl super::Command for Uninstall {
 
         let version = self
             .version
-            .to_version(Some(config.aliases_dir()))
+            .to_version(config.aliases_dir())
             .with_context(|| "Unable to resolve version")?;
         let p = config.installation_dir().join(version.to_string());
         if !p.exists() {
