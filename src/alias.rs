@@ -41,9 +41,12 @@ impl std::convert::TryInto<Alias> for &std::path::Path {
     }
 }
 
-/// List all aliases
+/// List all aliases. The aliases dir only exists once an alias has been created
 pub fn list_aliases<P: AsRef<path::Path>>(alias_dir: P) -> anyhow::Result<Vec<Alias>> {
     let alias_dir = alias_dir.as_ref();
+    if !alias_dir.exists() {
+        return Ok(vec![]);
+    }
     let aliases: Vec<Alias> = std::fs::read_dir(alias_dir)?
         .filter_map(Result::ok)
         .filter_map(|x| TryInto::<Alias>::try_into(x.path().as_path()).ok())
@@ -107,6 +110,12 @@ pub fn create_alias_hash<P: AsRef<path::Path>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn list_aliases_without_alias_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(list_aliases(dir.path().join("aliases")).unwrap().is_empty());
+    }
 
     #[test]
     fn alias_path_stays_in_alias_dir() {
