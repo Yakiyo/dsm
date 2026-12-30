@@ -1,4 +1,4 @@
-use crate::arch::{Arch, SUPPORTED_ARCHS, platform_arch};
+use crate::arch::{Arch, platform_arch, supported_archs};
 use anyhow::Context;
 use clap::Parser;
 use dart_semver::Version;
@@ -14,7 +14,7 @@ pub struct Config {
         global = true,
         hide_env_values = true,
         hide_default_value = true,
-        possible_values = SUPPORTED_ARCHS
+        possible_values = supported_archs()
     )]
     pub arch: Arch,
 
