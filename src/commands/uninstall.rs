@@ -13,7 +13,9 @@ pub struct Uninstall {
 impl super::Command for Uninstall {
     fn run(self, config: Config) -> anyhow::Result<()> {
         if let UserVersion::Latest(_) = self.version {
-            anyhow::bail!("Invalid version string. latest-channel is not valid for uninstallation. Provide an alias or full semver.");
+            anyhow::bail!(
+                "Invalid version string. latest-channel is not valid for uninstallation. Provide an alias or full semver."
+            );
         }
 
         let version = self

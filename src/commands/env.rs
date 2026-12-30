@@ -1,7 +1,7 @@
 use anyhow::Context;
 use std::collections::HashMap;
 
-use crate::shell::{fix_path, Shell, AVAILABLE_SHELLS};
+use crate::shell::{AVAILABLE_SHELLS, Shell, fix_path};
 
 #[derive(clap::Args, Debug, Default)]
 pub struct Env {

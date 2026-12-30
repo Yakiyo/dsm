@@ -1,4 +1,4 @@
-use crate::arch::{platform_arch, Arch, SUPPORTED_ARCHS};
+use crate::arch::{Arch, SUPPORTED_ARCHS, platform_arch};
 use anyhow::Context;
 use clap::Parser;
 use dart_semver::Version;
@@ -56,7 +56,9 @@ impl Config {
             None => {
                 let h = home::home_dir();
                 if h.is_none() {
-                    log::error!("Unable to get user home dir. Consider manually setting value of `DSM_DIR` to passing value to `--dsm-dir` flag.");
+                    log::error!(
+                        "Unable to get user home dir. Consider manually setting value of `DSM_DIR` to passing value to `--dsm-dir` flag."
+                    );
                     std::process::exit(1);
                 }
                 h.unwrap().join(".dsm")

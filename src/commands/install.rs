@@ -47,7 +47,9 @@ impl super::Command for Install {
 fn install_dart_sdk(version: &Version, config: &Config) -> anyhow::Result<()> {
     let p = config.installation_dir().join(version.to_str());
     if p.exists() {
-        return Err(anyhow::anyhow!("Version {version} is already installed. For reinstalling, please uninstall first then install again."));
+        return Err(anyhow::anyhow!(
+            "Version {version} is already installed. For reinstalling, please uninstall first then install again."
+        ));
     }
 
     println!("Downloading Dart SDK {}", Paint::cyan(version));
@@ -115,6 +117,10 @@ fn extract(zipfile: &File, dest: &Path) -> anyhow::Result<()> {
 /// Generate sdk archive url
 fn archive_url(version: &Version, arch: &Arch) -> String {
     format!(
-        "https://storage.googleapis.com/dart-archive/channels/{}/release/{}/sdk/dartsdk-{}-{}-release.zip", version.channel, version, platform_name(), arch
+        "https://storage.googleapis.com/dart-archive/channels/{}/release/{}/sdk/dartsdk-{}-{}-release.zip",
+        version.channel,
+        version,
+        platform_name(),
+        arch
     )
 }

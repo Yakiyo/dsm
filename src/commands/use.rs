@@ -21,7 +21,10 @@ impl super::Command for Use {
         let version = self.version.to_version(Some(config.installation_dir()))?;
         let version_path = config.installation_dir().join(version.to_str());
         if !version_path.exists() {
-            return Err(anyhow::anyhow!("Version {} is not installed. Cannot use it. View all available versions with the `ls` command.", Paint::cyan(&self.version)));
+            return Err(anyhow::anyhow!(
+                "Version {} is not installed. Cannot use it. View all available versions with the `ls` command.",
+                Paint::cyan(&self.version)
+            ));
         }
         let current = config.current_version().ok();
         if Some(Some(version)) == current {

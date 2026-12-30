@@ -35,12 +35,6 @@ pub fn platform_arch() -> &'static str {
     "x64"
 }
 
-// I have no idea wether this is even valid or not. This needs fixing.
-#[cfg(target_arch = "ia32")]
-pub fn platform_arch() -> &'static str {
-    "ia32"
-}
-
 /// All supported archs. This are the ones dart binaries are built for.
 pub const SUPPORTED_ARCHS: &[&str; 4] = &["arm", "arm64", "x64", "ia32"];
 

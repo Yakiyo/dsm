@@ -2,7 +2,7 @@
 //! when needed, we can easily switch libs
 
 use anyhow::Context;
-use ureq::{get, Response};
+use ureq::{Response, get};
 
 /// Base fetch method
 pub fn fetch<P: AsRef<str>>(url: P) -> anyhow::Result<Response> {
