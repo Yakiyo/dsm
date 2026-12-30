@@ -59,6 +59,14 @@ impl super::Command for Uninstall {
             "Successfully uninstalled Dart SDK version {} from system",
             Paint::green(&self.version)
         );
+        if is_current {
+            eprintln!(
+                "{}",
+                Paint::yellow(format!(
+                    "Warning: v{version} was the active version. Switch to another one with `dsm use <version>`"
+                ))
+            );
+        }
         Ok(())
     }
 }
