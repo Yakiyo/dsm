@@ -14,7 +14,7 @@ clap = { version = '3.2.25', features = ['derive', 'env'] }
 anyhow = '1.0.71'
 human-panic = '2.0.9'
 tempfile = '3.5.0'
-ureq = '2.6.2'
+ureq = '2.12.1'
 sha2 = '0.10.6'
 yansi = '0.5.1'
 zip = '0.6.5'
