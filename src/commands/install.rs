@@ -108,6 +108,14 @@ fn extract(zipfile: &File, dest: &Path) -> anyhow::Result<()> {
             .context("Failed to create output file while extracting")?;
         std::io::copy(&mut file, &mut outfile)
             .context("Failed to copy file from archive to disk")?;
+
+        // the dart executables cant run without the permissions stored in the archive
+        #[cfg(unix)]
+        if let Some(mode) = file.unix_mode() {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode & 0o777))
+                .context("Failed to set file permissions while extracting")?;
+        }
         pb.inc(1);
     }
     pb.finish();
@@ -123,4 +131,29 @@ fn archive_url(version: &Version, arch: &Arch) -> String {
         platform_name(),
         arch
     )
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn extract_keeps_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        use zip::write::{FileOptions, ZipWriter};
+
+        let file = tempfile::tempfile().unwrap();
+        let mut zip = ZipWriter::new(&file);
+        for (name, mode) in [("dart-sdk/bin/dart", 0o755), ("dart-sdk/LICENSE", 0o644)] {
+            zip.start_file(name, FileOptions::default().unix_permissions(mode))
+                .unwrap();
+        }
+        zip.finish().unwrap();
+        drop(zip);
+
+        let dir = tempfile::tempdir().unwrap();
+        super::extract(&file, dir.path()).unwrap();
+        let mode = |p: &str| dir.path().join(p).metadata().unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode("dart-sdk/bin/dart"), 0o755);
+        assert_eq!(mode("dart-sdk/LICENSE"), 0o644);
+    }
 }
