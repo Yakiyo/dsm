@@ -1,0 +1,95 @@
+# Builds the binaries of all supported platforms. Used by ci and release, so that every
+# change is checked against the same builds that end up in a release
+name: build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # sdk: arch of the dart sdk that has to get installed by the binary. Unset if the
+        #      binary cant run on the runner, or the latest sdk isnt available for the arch
+        include:
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+            sdk: linux_x64
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
+            sdk: linux_arm64
+          - target: arm-unknown-linux-gnueabihf
+            os: ubuntu-latest
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            sdk: macos_arm64
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            sdk: windows_x64
+          - target: i686-pc-windows-msvc
+            os: windows-latest
+          - target: aarch64-pc-windows-msvc
+            os: windows-11-arm
+            sdk: windows_arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+
+      - name: Install musl
+        if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Build
+        if: matrix.target != 'arm-unknown-linux-gnueabihf'
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      # cross links against an old glibc, so that the binary works on older systems too
+      - name: Build with cross
+        if: matrix.target == 'arm-unknown-linux-gnueabihf'
+        run: |
+          cargo install cross --locked
+          cross build --release --locked --target ${{ matrix.target }}
+
+      - name: Rename binary
+        id: binary
+        run: |
+          ext=""
+          case "${{ matrix.target }}" in *-windows-*) ext=".exe" ;; esac
+          name="dsm-${{ matrix.target }}$ext"
+          cp "target/${{ matrix.target }}/release/dsm$ext" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Install and run a dart sdk
+        if: matrix.sdk
+        env:
+          DSM_DIR: ${{ github.workspace }}/dsm-test
+        run: |
+          dsm="./${{ steps.binary.outputs.name }}"
+          "$dsm" install latest
+          "$dsm" use latest
+          eval "$("$dsm" env bash)"
+          dart --version 2>&1 | tee version.txt
+          grep -q '"${{ matrix.sdk }}"' version.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.binary.outputs.name }}
+          path: ${{ steps.binary.outputs.name }}
+          if-no-files-found: error
