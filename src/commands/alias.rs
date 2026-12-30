@@ -1,6 +1,6 @@
 use crate::alias;
 use crate::config::Config;
-use dart_semver::Version;
+use crate::version::Version;
 use yansi::Paint;
 
 #[derive(clap::Args, Debug, Default)]

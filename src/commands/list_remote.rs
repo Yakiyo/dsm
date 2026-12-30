@@ -1,7 +1,7 @@
 use crate::config::EnsurePath;
 use crate::http;
+use crate::version::Version;
 use anyhow::Context;
-use dart_semver::Version;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;

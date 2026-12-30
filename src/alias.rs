@@ -1,7 +1,7 @@
 use crate::config::EnsurePath;
 use crate::fs::{remove_link, symlink_dir};
+use crate::version::Version;
 use anyhow::Context;
-use dart_semver::Version;
 use std::collections::HashMap;
 use std::path;
 

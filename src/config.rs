@@ -1,7 +1,7 @@
 use crate::arch::{Arch, platform_arch, supported_archs};
+use crate::version::Version;
 use anyhow::Context;
 use clap::Parser;
-use dart_semver::Version;
 use std::{fs, path};
 
 #[derive(Parser, Debug)]

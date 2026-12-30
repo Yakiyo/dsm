@@ -15,6 +15,7 @@ mod http;
 mod platform;
 mod shell;
 mod user_version;
+mod version;
 
 fn main() {
     human_panic::setup_panic!();

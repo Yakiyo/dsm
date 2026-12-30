@@ -1,7 +1,7 @@
 use crate::alias::{Alias, alias_path};
 use crate::http;
+use crate::version::{Channel, Version as DartVersion};
 use anyhow::Context;
-use dart_semver::{Channel, Version as DartVersion};
 use std::path;
 
 /// Represents a user version
@@ -18,15 +18,13 @@ impl UserVersion {
         let s = s.as_ref();
         let lowercased = s.to_lowercase();
 
-        if lowercased.starts_with("latest") {
-            if lowercased == "latest" {
-                return Ok(Self::Latest(Channel::Stable));
-            }
-            let lowercased: Channel = lowercased
-                .trim_start_matches("latest-")
-                .trim_start_matches("latest/")
-                .into();
-            return Ok(Self::Latest(lowercased));
+        if lowercased == "latest" {
+            return Ok(Self::Latest(Channel::Stable));
+        } else if let Some(channel) = lowercased
+            .strip_prefix("latest-")
+            .or_else(|| lowercased.strip_prefix("latest/"))
+        {
+            return Ok(Self::Latest(channel.parse()?));
         } else if let Ok(v) = DartVersion::parse(lowercased.trim_start_matches('v')) {
             return Ok(Self::Version(v));
         }
@@ -107,7 +105,7 @@ pub fn list_versions<P: AsRef<path::Path>>(dir: P) -> anyhow::Result<Vec<DartVer
     if !dir.exists() {
         return Ok(vec![]);
     }
-    let vec: Vec<DartVersion> = dir
+    let mut vec: Vec<DartVersion> = dir
         .read_dir()?
         .filter_map(Result::ok)
         .filter(|f| !f.file_name().to_str().map_or(false, |f| f.starts_with('.')))
@@ -115,6 +113,7 @@ pub fn list_versions<P: AsRef<path::Path>>(dir: P) -> anyhow::Result<Vec<DartVer
         .map(DartVersion::parse)
         .filter_map(Result::ok)
         .collect();
+    vec.sort();
     Ok(vec)
 }
 
@@ -127,7 +126,25 @@ mod tests {
         let latest = fetch_latest_version(&Channel::Stable);
         let latest = latest.unwrap();
         let version = DartVersion::parse(latest).unwrap();
-        assert!(version.is_stable());
+        assert_eq!(version.channel(), Channel::Stable);
+    }
+
+    #[test]
+    fn latest_needs_a_known_channel() {
+        let parse = |s: &str| UserVersion::parse(s);
+        assert_eq!(
+            parse("latest").unwrap(),
+            UserVersion::Latest(Channel::Stable)
+        );
+        assert_eq!(
+            parse("latest/beta").unwrap(),
+            UserVersion::Latest(Channel::Beta)
+        );
+        assert_eq!(
+            parse("latest-dev").unwrap(),
+            UserVersion::Latest(Channel::Dev)
+        );
+        assert!(parse("latest-foo").is_err());
     }
 
     #[test]

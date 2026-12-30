@@ -3,8 +3,8 @@ use crate::config::{Config, EnsurePath};
 use crate::http::fetch_bytes;
 use crate::platform::platform_name;
 use crate::user_version::UserVersion;
+use crate::version::Version;
 use anyhow::Context;
-use dart_semver::Version;
 use indicatif::{ProgressBar, ProgressStyle};
 use std::fs::File;
 use std::io::Write;
@@ -126,7 +126,7 @@ fn extract(zipfile: &File, dest: &Path) -> anyhow::Result<()> {
 fn archive_url(version: &Version, arch: &Arch) -> String {
     format!(
         "https://storage.googleapis.com/dart-archive/channels/{}/release/{}/sdk/dartsdk-{}-{}-release.zip",
-        version.channel,
+        version.channel(),
         version,
         platform_name(),
         arch
