@@ -85,6 +85,8 @@ $ dsm install latest-dev # or dsm install latest/dev
 $ dsm install latest # same as latest-stable or latest/stable
 ```
 
+Downloads are verified with the checksums published by google. To install without checking, for example if the checksum is not available, use the `--ignore-checksum` flag.
+
 Then use the `use` command to activate it
 ```bash
 $ dsm use 3.0.3

@@ -16,6 +16,10 @@ use zip::read::ZipArchive;
 pub struct Install {
     /// The version to install.
     pub version: UserVersion,
+
+    /// Install without verifying the checksum of the downloaded file
+    #[clap(long = "ignore-checksum")]
+    pub ignore_checksum: bool,
 }
 
 impl super::Command for Install {
@@ -33,7 +37,7 @@ impl super::Command for Install {
             .ensure_path()
             .with_context(|| "Failed to setup dsm dirs")?;
 
-        install_dart_sdk(&version, &config)?;
+        install_dart_sdk(&version, &config, self.ignore_checksum)?;
         println!(
             "Successfully installed Dart SDK {}",
             Paint::green(format!("v{}", version))
@@ -44,7 +48,11 @@ impl super::Command for Install {
 }
 
 /// Install dart sdk
-fn install_dart_sdk(version: &Version, config: &Config) -> anyhow::Result<()> {
+fn install_dart_sdk(
+    version: &Version,
+    config: &Config,
+    ignore_checksum: bool,
+) -> anyhow::Result<()> {
     let p = config.installation_dir().join(version.to_str());
     if p.exists() {
         return Err(anyhow::anyhow!(
@@ -54,8 +62,23 @@ fn install_dart_sdk(version: &Version, config: &Config) -> anyhow::Result<()> {
 
     println!("Downloading Dart SDK {}", Paint::cyan(version));
 
-    let archive = fetch_bytes(archive_url(version, &config.arch))
+    let url = archive_url(version, &config.arch);
+    let archive = fetch_bytes(&url)
         .with_context(|| "No Dart SDK available with provided arch type or version.")?;
+
+    if ignore_checksum {
+        eprintln!(
+            "{}",
+            Paint::yellow("Warning: Not verifying the checksum of the downloaded file")
+        );
+    } else {
+        fetch_bytes(format!("{url}.sha256sum"))
+            .with_context(|| "Could not download the checksum")
+            .and_then(|checksum| verify_checksum(&archive, &checksum))
+            .with_context(
+                || "Failed to verify the downloaded file. Try again, or use `--ignore-checksum` to install it anyway",
+            )?;
+    }
 
     let mut tmp = tempfile::tempfile().with_context(|| "Failed to create temporary file")?;
     let tmp_dir = tempfile::tempdir_in(config.installation_dir())
@@ -75,8 +98,25 @@ fn install_dart_sdk(version: &Version, config: &Config) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Check the archive against the contents of its checksum file, which is `<sha256> *<filename>`
+fn verify_checksum(archive: &[u8], checksum: &[u8]) -> anyhow::Result<()> {
+    use sha2::{Digest, Sha256};
+
+    let expected = std::str::from_utf8(checksum)
+        .ok()
+        .and_then(|s| s.split_whitespace().next())
+        .filter(|s| s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()))
+        .context("Received an invalid checksum file")?;
+    let actual = format!("{:x}", Sha256::digest(archive));
+    anyhow::ensure!(
+        actual.eq_ignore_ascii_case(expected),
+        "Checksum does not match. Expected {expected}, got {actual}"
+    );
+    Ok(())
+}
+
 fn extract(zipfile: &File, dest: &Path) -> anyhow::Result<()> {
-    let mut zip = ZipArchive::new(zipfile).unwrap();
+    let mut zip = ZipArchive::new(zipfile).context("Downloaded file is not a valid zip")?;
     if !dest.exists() {
         std::fs::create_dir_all(dest)
             .with_context(|| "Unable to create temp dir for extracting files")?;
@@ -135,6 +175,19 @@ fn archive_url(version: &Version, arch: &Arch) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn verifies_checksum() {
+        let verify = |sum: &str| super::verify_checksum(b"dart", sum.as_bytes());
+        // sha256 of `dart`
+        let sum = "b775a2a2139069969e0cc3ed738cfc464b386fba2fc68d8c1a7e8fddf07b34b7";
+        assert!(verify(&format!("{sum} *dartsdk-linux-x64-release.zip\n")).is_ok());
+        assert!(verify(&sum.to_uppercase()).is_ok());
+        assert!(verify(&sum.replace('a', "b")).is_err());
+        assert!(verify("").is_err());
+        assert!(verify("<html>not a checksum</html>").is_err());
+        assert!(super::verify_checksum(b"tard", sum.as_bytes()).is_err());
+    }
+
     #[cfg(unix)]
     #[test]
     fn extract_keeps_permissions() {
