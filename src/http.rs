@@ -6,8 +6,13 @@ use ureq::{Response, get};
 
 /// Base fetch method
 pub fn fetch<P: AsRef<str>>(url: P) -> anyhow::Result<Response> {
-    let url = url.as_ref();
-    let resp = get(url)
+    fetch_with_query(url, &[])
+}
+
+/// Fetch with query parameters. The values get encoded
+pub fn fetch_with_query<P: AsRef<str>>(url: P, query: &[(&str, &str)]) -> anyhow::Result<Response> {
+    let resp = get(url.as_ref())
+        .query_pairs(query.iter().copied())
         .call()
         .with_context(|| "Failed to make http request".to_string())?;
     Ok(resp)

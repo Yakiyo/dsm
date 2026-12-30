@@ -12,6 +12,7 @@ mod commands;
 mod config;
 mod fs;
 mod http;
+mod index;
 mod platform;
 mod shell;
 mod user_version;
