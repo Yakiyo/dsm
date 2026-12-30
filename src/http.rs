@@ -34,18 +34,18 @@ pub fn fetch_bytes<P: AsRef<str>>(url: P) -> anyhow::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const ARCHIVE: &str = "https://storage.googleapis.com/dart-archive/channels/stable/release";
+
     #[test]
     fn fetch_test() {
-        let body = fetch("https://nekos.best/api/v2/neko").unwrap();
-        assert!(body.into_string().is_ok());
+        let body = fetch(format!("{ARCHIVE}/latest/VERSION")).unwrap();
+        assert!(body.into_string().unwrap().contains("version"));
     }
 
     #[test]
     fn fetch_bytes_test() {
-        use std::fs;
-        let bytes =
-            fetch_bytes("https://nekos.best/api/v2/neko/57797897-9d5c-4ad1-8bb8-a3ba8eedbdfa.png")
-                .unwrap();
-        fs::write("image.png", bytes).unwrap();
+        let url = format!("{ARCHIVE}/3.0.3/sdk/dartsdk-linux-x64-release.zip.sha256sum");
+        assert!(!fetch_bytes(url).unwrap().is_empty());
     }
 }
