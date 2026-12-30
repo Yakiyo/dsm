@@ -10,34 +10,44 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.target }}
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # sdk: arch of the dart sdk that has to get installed by the binary. Unset if the
-        #      binary cant run on the runner, or the latest sdk isnt available for the arch
+        # targets: space separated, all of them are built on the same runner
+        # sdk: arch of the dart sdk that has to get installed by the binary of the first target.
+        #      Unset if it cant run on the runner, or the latest sdk isnt available for the arch
         include:
-          - target: x86_64-unknown-linux-musl
+          - name: linux-x64
+            targets: x86_64-unknown-linux-musl
             os: ubuntu-latest
             sdk: linux_x64
-          - target: aarch64-unknown-linux-musl
+          - name: linux-arm64
+            targets: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
             sdk: linux_arm64
-          - target: arm-unknown-linux-gnueabihf
+          - name: linux-arm
+            targets: arm-unknown-linux-gnueabihf
             os: ubuntu-latest
-          - target: x86_64-apple-darwin
-            os: macos-latest
-          - target: aarch64-apple-darwin
+            cross: true
+          # macos runners are scarce and can take long to start, so this is a single job that
+          # runs the tests too
+          - name: macos
+            targets: aarch64-apple-darwin x86_64-apple-darwin
             os: macos-latest
             sdk: macos_arm64
-          - target: x86_64-pc-windows-msvc
+            test: true
+          - name: windows-x64
+            targets: x86_64-pc-windows-msvc
             os: windows-latest
             sdk: windows_x64
-          - target: i686-pc-windows-msvc
+          - name: windows-x86
+            targets: i686-pc-windows-msvc
             os: windows-latest
-          - target: aarch64-pc-windows-msvc
+          - name: windows-arm64
+            targets: aarch64-pc-windows-msvc
             os: windows-11-arm
             sdk: windows_arm64
     defaults:
@@ -50,38 +60,38 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
-          rustup target add ${{ matrix.target }}
+          rustup target add ${{ matrix.targets }}
 
       - name: Install musl
-        if: endsWith(matrix.target, '-musl')
+        if: endsWith(matrix.targets, '-musl')
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
+      # links against an old glibc, so that the binary works on older systems too
+      - name: Install cross
+        if: matrix.cross
+        run: cargo install cross --locked
+
+      - name: Test
+        if: matrix.test
+        run: cargo test --locked
+
       - name: Build
-        if: matrix.target != 'arm-unknown-linux-gnueabihf'
-        run: cargo build --release --locked --target ${{ matrix.target }}
-
-      # cross links against an old glibc, so that the binary works on older systems too
-      - name: Build with cross
-        if: matrix.target == 'arm-unknown-linux-gnueabihf'
         run: |
-          cargo install cross --locked
-          cross build --release --locked --target ${{ matrix.target }}
-
-      - name: Rename binary
-        id: binary
-        run: |
-          ext=""
-          case "${{ matrix.target }}" in *-windows-*) ext=".exe" ;; esac
-          name="dsm-${{ matrix.target }}$ext"
-          cp "target/${{ matrix.target }}/release/dsm$ext" "$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
+          mkdir dist
+          for target in ${{ matrix.targets }}; do
+            ${{ matrix.cross && 'cross' || 'cargo' }} build --release --locked --target "$target"
+            ext=""
+            case "$target" in *-windows-*) ext=".exe" ;; esac
+            cp "target/$target/release/dsm$ext" "dist/dsm-$target$ext"
+          done
 
       - name: Install and run a dart sdk
         if: matrix.sdk
         env:
           DSM_DIR: ${{ github.workspace }}/dsm-test
         run: |
-          dsm="./${{ steps.binary.outputs.name }}"
+          targets=(${{ matrix.targets }})
+          dsm=$(ls "dist/dsm-${targets[0]}"*)
           "$dsm" install latest
           "$dsm" use latest
           eval "$("$dsm" env bash)"
@@ -90,6 +100,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.binary.outputs.name }}
-          path: ${{ steps.binary.outputs.name }}
+          name: dsm-${{ matrix.name }}
+          path: dist/
           if-no-files-found: error
