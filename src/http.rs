@@ -11,8 +11,11 @@ pub fn fetch<P: AsRef<str>>(url: P) -> anyhow::Result<Response> {
 
 /// Fetch with query parameters. The values get encoded
 pub fn fetch_with_query<P: AsRef<str>>(url: P, query: &[(&str, &str)]) -> anyhow::Result<Response> {
-    let resp = get(url.as_ref())
-        .query_pairs(query.iter().copied())
+    let resp = query
+        .iter()
+        .fold(get(url.as_ref()), |req, (name, value)| {
+            req.query(name, value)
+        })
         .call()
         .with_context(|| "Failed to make http request".to_string())?;
     Ok(resp)
