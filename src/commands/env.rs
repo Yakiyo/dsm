@@ -1,7 +1,7 @@
 use anyhow::Context;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
-use crate::shell::{fix_path, Shell, AVAILABLE_SHELLS};
+use crate::shell::{AVAILABLE_SHELLS, Shell};
 
 #[derive(clap::Args, Debug, Default)]
 pub struct Env {
@@ -16,7 +16,7 @@ pub struct Env {
 
 impl super::Command for Env {
     fn run(self, config: crate::config::Config) -> anyhow::Result<()> {
-        let env_vars = HashMap::from([
+        let mut env_vars = BTreeMap::from([
             ("DSM_ARCH", config.arch.to_string()),
             ("DSM_NO_COLORS", config.disable_colors.to_string()),
             (
@@ -24,6 +24,10 @@ impl super::Command for Env {
                 format!("{}", config.root_with_default().display()),
             ),
         ]);
+        // without a custom one, the bin dir depends on DSM_DIR
+        if let Some(bin) = &config.bin {
+            env_vars.insert("DSM_BIN", format!("{}", bin.display()));
+        }
 
         if self.json {
             println!("{}", serde_json::to_string_pretty(&env_vars).unwrap());
@@ -32,8 +36,9 @@ impl super::Command for Env {
 
         let shell = self.shell.with_context(|| "Missing argument for <SHELL>")?;
         println!("{}", shell.path(&config.bin_dir())?);
-        let out = shell.env_vars(&env_vars);
-        println!("{}", fix_path(out.as_str()));
+        for (name, value) in env_vars {
+            println!("{}", shell.env_var(name, &value));
+        }
         Ok(())
     }
 }

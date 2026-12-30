@@ -11,9 +11,10 @@ esac
 
 VERSION="latest"
 INSTALL_DIR="$HOME/.dsm"
-FILE=""
+FILENAME=""
+# Used if there is no release for FILENAME, which is the case for arm64 before v1.1.0
+FALLBACK=""
 
-# TODO: Implement this
 show_help() {
   echo "dsm installation script"
   echo ""
@@ -59,7 +60,7 @@ clap() {
       shift
       ;;
     *)
-      echo "Unrecognized argument $key. Use the `--help` flag to see usage"
+      echo "Unrecognized argument $key. Use the '--help' flag to see usage"
       exit 1
       ;;
     esac
@@ -73,35 +74,64 @@ filename() {
       arm | armv7*)
         FILENAME="arm-unknown-linux-gnueabihf"
         ;;
-      *)
+      aarch64 | arm64)
+        FILENAME="aarch64-unknown-linux-musl"
+        ;;
+      x86_64 | amd64)
         FILENAME="x86_64-unknown-linux-musl"
+        ;;
+      *)
+        echo "There is no pre-built version of dsm for $(uname -m). Try installing it with 'cargo install dsm'."
+        exit 1
+        ;;
     esac
   elif [ "$OS" = "darwin" ]; then
-    FILENAME="x86_64-apple-darwin"
+    # uname says x86_64 if the shell itself runs in rosetta, sysctl doesnt
+    if [ "$(uname -m)" = "arm64" ] || [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ]; then
+      FILENAME="aarch64-apple-darwin"
+      FALLBACK="x86_64-apple-darwin"
+    else
+      FILENAME="x86_64-apple-darwin"
+    fi
   elif [ "$OS" = "windows" ]; then
-    FILENAME="x86_64-pc-windows-msvc.exe"
+    # git bash can be an emulated x86_64 program too, but has the real arch in the system name
+    case "$(uname -s)-$(uname -m)" in
+      *ARM64* | *aarch64*)
+        FILENAME="aarch64-pc-windows-msvc.exe"
+        FALLBACK="x86_64-pc-windows-msvc.exe"
+        ;;
+      *)
+        FILENAME="x86_64-pc-windows-msvc.exe"
+        ;;
+    esac
   else
     echo "OS $OS is not supported."
     echo "If you think that's a bug - please file an issue to https://github.com/Yakiyo/dsm/issues"
     exit 1
   fi
-  FILE="dsm-$FILENAME"
 }
 
-download () {
+fetch() {
+  FILE="dsm-$1"
   if [ "$VERSION" = "latest" ]; then
     URL="https://github.com/Yakiyo/dsm/releases/latest/download/$FILE"
   else
     URL="https://github.com/Yakiyo/dsm/releases/download/$VERSION/$FILE"
   fi
   echo "Downloading from $URL ...."
+  curl --progress-bar --fail -L "$URL" -o "$TMP/$FILE"
+}
 
+download () {
   TMP=$(mktemp -d)
   mkdir -p "$INSTALL_DIR" &>/dev/null
 
-  if ! curl --progress-bar --fail -L "$URL" -o "$TMP/$FILE"; then
-    echo "Download failed.  Check that the release/filename are correct."
-    exit 1
+  if ! fetch "$FILENAME"; then
+    if [ -z "$FALLBACK" ] || ! fetch "$FALLBACK"; then
+      echo "Download failed.  Check that the release/filename are correct."
+      exit 1
+    fi
+    echo "This release has no arm64 version, installed the x86_64 one instead."
   fi
   
   EXE=""
@@ -183,8 +213,10 @@ setup_shell() {
   echo "  source $CONF_FILE"
 }
 
-filename
 clap "$@"
+if [ -z "$FILENAME" ]; then
+  filename
+fi
 download
 if [ "$SKIP_SHELL" != "true" ]; then
   setup_shell

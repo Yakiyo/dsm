@@ -4,6 +4,9 @@
     "main": "index.js",
     "author": "Yakiyo <yakiyo1206@gmail.com>",
     "license": "MIT",
+    "engines": {
+      "node": "26.x"
+    },
     "scripts": {
       "build": "rm -rf public; mkdir public; cp ../tools/install.sh ./public/install.sh.txt; cp ../tools/install.ps1 ./public/install.ps1.txt; cp ../pkg/scoop.json ./public/scoop.json.txt"
     }

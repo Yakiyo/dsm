@@ -1,7 +1,7 @@
-use crate::arch::{platform_arch, Arch, SUPPORTED_ARCHS};
+use crate::arch::{Arch, platform_arch, supported_archs};
+use crate::version::Version;
 use anyhow::Context;
 use clap::Parser;
-use dart_semver::Version;
 use std::{fs, path};
 
 #[derive(Parser, Debug)]
@@ -14,7 +14,7 @@ pub struct Config {
         global = true,
         hide_env_values = true,
         hide_default_value = true,
-        possible_values = SUPPORTED_ARCHS
+        possible_values = supported_archs()
     )]
     pub arch: Arch,
 
@@ -36,7 +36,7 @@ pub struct Config {
         value_name = "DSM_BIN",
         hide_env_values = true
     )]
-    bin: Option<path::PathBuf>,
+    pub bin: Option<path::PathBuf>,
 
     /// Disable colors in output
     #[clap(
@@ -56,7 +56,9 @@ impl Config {
             None => {
                 let h = home::home_dir();
                 if h.is_none() {
-                    log::error!("Unable to get user home dir. Consider manually setting value of `DSM_DIR` to passing value to `--dsm-dir` flag.");
+                    log::error!(
+                        "Unable to get user home dir. Consider manually setting value of `DSM_DIR` to passing value to `--dsm-dir` flag."
+                    );
                     std::process::exit(1);
                 }
                 h.unwrap().join(".dsm")

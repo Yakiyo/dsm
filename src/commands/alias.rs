@@ -1,6 +1,6 @@
 use crate::alias;
 use crate::config::Config;
-use dart_semver::Version;
+use crate::version::Version;
 use yansi::Paint;
 
 #[derive(clap::Args, Debug, Default)]
@@ -11,8 +11,7 @@ pub struct Alias {
 
 impl super::Command for Alias {
     fn run(self, config: Config) -> anyhow::Result<()> {
-        let alias_dir = &config.aliases_dir().join(&self.name);
-        if alias_dir.exists() {
+        if alias::alias_path(config.aliases_dir(), &self.name)?.exists() {
             log::warn!("Alias with that name already exists. Overwriting it.");
         }
         alias::create_alias(

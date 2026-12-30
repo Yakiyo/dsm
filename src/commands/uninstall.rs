@@ -1,5 +1,6 @@
 use crate::alias;
 use crate::config::Config;
+use crate::fs::remove_link;
 use crate::user_version::UserVersion;
 use anyhow::Context;
 use yansi::Paint;
@@ -13,12 +14,14 @@ pub struct Uninstall {
 impl super::Command for Uninstall {
     fn run(self, config: Config) -> anyhow::Result<()> {
         if let UserVersion::Latest(_) = self.version {
-            anyhow::bail!("Invalid version string. latest-channel is not valid for uninstallation. Provide an alias or full semver.");
+            anyhow::bail!(
+                "Invalid version string. latest-channel is not valid for uninstallation. Provide an alias or full semver."
+            );
         }
 
         let version = self
             .version
-            .to_version(Some(config.aliases_dir()))
+            .to_version(config.aliases_dir())
             .with_context(|| "Unable to resolve version")?;
         let p = config.installation_dir().join(version.to_string());
         if !p.exists() {
@@ -28,6 +31,9 @@ impl super::Command for Uninstall {
             ));
         }
 
+        // has to be checked before deleting, a link with a missing target has no current version
+        let is_current = matches!(config.current_version(), Ok(Some(v)) if v == version);
+
         std::fs::remove_dir_all(p).with_context(|| {
             format!(
                 "Could not delete installation dir for version {}",
@@ -35,24 +41,32 @@ impl super::Command for Uninstall {
             )
         })?;
 
-        // Clean up aliases
+        // Clean up links that pointed to the deleted version
+        if is_current {
+            remove_link(config.bin_dir()).with_context(|| "Failed to remove bin link")?;
+        }
         let aliases = alias::create_alias_hash(config.aliases_dir())
             .with_context(|| "Failed to fetch aliases")?
-            .remove(&self.version.to_string())
-            .unwrap_or(Vec::new());
+            .remove(&version.to_string())
+            .unwrap_or_default();
 
         for alias in aliases {
-            let alias_dir = config.aliases_dir().join(alias);
-            if !alias_dir.exists() {
-                continue;
-            }
-            std::fs::remove_dir_all(alias_dir)?;
+            remove_link(config.aliases_dir().join(&alias))
+                .with_context(|| format!("Failed to remove alias {alias}"))?;
         }
 
         println!(
             "Successfully uninstalled Dart SDK version {} from system",
             Paint::green(&self.version)
         );
+        if is_current {
+            eprintln!(
+                "{}",
+                Paint::yellow(format!(
+                    "Warning: v{version} was the active version. Switch to another one with `dsm use <version>`"
+                ))
+            );
+        }
         Ok(())
     }
 }

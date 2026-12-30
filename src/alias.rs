@@ -1,7 +1,7 @@
 use crate::config::EnsurePath;
-use crate::fs::symlink_dir;
+use crate::fs::{remove_link, symlink_dir};
+use crate::version::Version;
 use anyhow::Context;
-use dart_semver::Version;
 use std::collections::HashMap;
 use std::path;
 
@@ -41,14 +41,32 @@ impl std::convert::TryInto<Alias> for &std::path::Path {
     }
 }
 
-/// List all aliases
+/// List all aliases. The aliases dir only exists once an alias has been created
 pub fn list_aliases<P: AsRef<path::Path>>(alias_dir: P) -> anyhow::Result<Vec<Alias>> {
     let alias_dir = alias_dir.as_ref();
+    if !alias_dir.exists() {
+        return Ok(vec![]);
+    }
     let aliases: Vec<Alias> = std::fs::read_dir(alias_dir)?
         .filter_map(Result::ok)
         .filter_map(|x| TryInto::<Alias>::try_into(x.path().as_path()).ok())
         .collect();
     Ok(aliases)
+}
+
+/// Path to the alias called `name`. Fails if the name could point outside of the aliases dir
+pub fn alias_path<P: AsRef<path::Path>>(alias_dir: P, name: &str) -> anyhow::Result<path::PathBuf> {
+    // windows drops trailing dots and spaces from paths, so `...` would be the aliases dir itself
+    let invalid = name.is_empty()
+        || name.ends_with(['.', ' '])
+        || name.contains(['/', '\\', ':'])
+        || name.contains(char::is_control);
+    if invalid {
+        anyhow::bail!(
+            "Invalid alias name `{name}`. It cannot be empty, contain / \\ : or end with a dot or space"
+        );
+    }
+    Ok(alias_dir.as_ref().join(name))
 }
 
 /// Create an alias to a version
@@ -58,17 +76,15 @@ pub fn create_alias(
     version: &Version,
     name: &str,
 ) -> anyhow::Result<Alias> {
+    let alias_path = alias_path(&alias_dir, name)?;
     alias_dir.ensure_path()?;
     let version_dir = version_dir.join(version.to_str());
     if !version_dir.exists() {
         return Err(anyhow::anyhow!("Version v{version} is not installed"));
     }
-    let alias_dir = alias_dir.join(name);
 
-    if alias_dir.exists() {
-        std::fs::remove_dir_all(&alias_dir)?;
-    }
-    symlink_dir(version_dir, alias_dir).with_context(|| "Failed to create alias symlink")?;
+    remove_link(&alias_path).with_context(|| "Failed to replace existing alias")?;
+    symlink_dir(version_dir, alias_path).with_context(|| "Failed to create alias symlink")?;
     Ok(Alias {
         name: name.to_string(),
         version: *version,
@@ -89,4 +105,28 @@ pub fn create_alias_hash<P: AsRef<path::Path>>(
         }
     }
     Ok(hashmap)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_aliases_without_alias_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(list_aliases(dir.path().join("aliases")).unwrap().is_empty());
+    }
+
+    #[test]
+    fn alias_path_stays_in_alias_dir() {
+        let dir = path::Path::new("aliases");
+        for name in [
+            "", ".", "..", "...", ".. ", " ", "../x", "a/b", "a\\b", "/abs", "C:", "C:\\x",
+        ] {
+            assert!(alias_path(dir, name).is_err(), "`{name}` was accepted");
+        }
+        for name in ["pinned", "my-app_2", "v3.x", "my app"] {
+            assert_eq!(alias_path(dir, name).unwrap(), dir.join(name));
+        }
+    }
 }

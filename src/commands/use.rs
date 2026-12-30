@@ -18,10 +18,13 @@ pub struct Use {
 impl super::Command for Use {
     fn run(self, config: Config) -> anyhow::Result<()> {
         // let dirs = config.root_with_default();
-        let version = self.version.to_version(Some(config.installation_dir()))?;
+        let version = self.version.to_version(config.aliases_dir())?;
         let version_path = config.installation_dir().join(version.to_str());
         if !version_path.exists() {
-            return Err(anyhow::anyhow!("Version {} is not installed. Cannot use it. View all available versions with the `ls` command.", Paint::cyan(&self.version)));
+            return Err(anyhow::anyhow!(
+                "Version {} is not installed. Cannot use it. View all available versions with the `ls` command.",
+                Paint::cyan(&self.version)
+            ));
         }
         let current = config.current_version().ok();
         if Some(Some(version)) == current {
@@ -47,9 +50,8 @@ impl super::Command for Use {
 fn replace_symlink(version_dir: path::PathBuf, bin: path::PathBuf) -> anyhow::Result<()> {
     let from = version_dir.join("bin");
     let to = bin;
-    if to.exists() {
-        log::debug!("Removing previous link");
-        std::fs::remove_dir_all(&to).with_context(|| "Failed to remove previous link")?;
+    if fs::remove_link(&to).with_context(|| "Failed to remove previous link")? {
+        log::debug!("Removed previous link");
     }
     fs::symlink_dir(from, to).with_context(|| "Failed to hard link executable.")?;
     Ok(())
