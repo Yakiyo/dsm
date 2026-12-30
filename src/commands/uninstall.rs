@@ -1,5 +1,6 @@
 use crate::alias;
 use crate::config::Config;
+use crate::fs::remove_link;
 use crate::user_version::UserVersion;
 use anyhow::Context;
 use yansi::Paint;
@@ -30,6 +31,9 @@ impl super::Command for Uninstall {
             ));
         }
 
+        // has to be checked before deleting, a link with a missing target has no current version
+        let is_current = matches!(config.current_version(), Ok(Some(v)) if v == version);
+
         std::fs::remove_dir_all(p).with_context(|| {
             format!(
                 "Could not delete installation dir for version {}",
@@ -37,18 +41,18 @@ impl super::Command for Uninstall {
             )
         })?;
 
-        // Clean up aliases
+        // Clean up links that pointed to the deleted version
+        if is_current {
+            remove_link(config.bin_dir()).with_context(|| "Failed to remove bin link")?;
+        }
         let aliases = alias::create_alias_hash(config.aliases_dir())
             .with_context(|| "Failed to fetch aliases")?
-            .remove(&self.version.to_string())
-            .unwrap_or(Vec::new());
+            .remove(&version.to_string())
+            .unwrap_or_default();
 
         for alias in aliases {
-            let alias_dir = config.aliases_dir().join(alias);
-            if !alias_dir.exists() {
-                continue;
-            }
-            std::fs::remove_dir_all(alias_dir)?;
+            remove_link(config.aliases_dir().join(&alias))
+                .with_context(|| format!("Failed to remove alias {alias}"))?;
         }
 
         println!(
