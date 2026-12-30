@@ -1,6 +1,6 @@
 use crate::alias::{Alias, alias_path};
 use crate::http;
-use crate::version::{Channel, Version as DartVersion};
+use crate::version::{Channel, PartialVersion, Version as DartVersion};
 use anyhow::Context;
 use std::path;
 
@@ -8,6 +8,8 @@ use std::path;
 #[derive(Debug, PartialEq)]
 pub enum UserVersion {
     Version(DartVersion),
+    /// The string is what the user typed, since it can be the name of an alias too
+    Partial(PartialVersion, String),
     Alias(String),
     Latest(Channel),
 }
@@ -27,6 +29,8 @@ impl UserVersion {
             return Ok(Self::Latest(channel.parse()?));
         } else if let Ok(v) = DartVersion::parse(lowercased.trim_start_matches('v')) {
             return Ok(Self::Version(v));
+        } else if let Some(p) = PartialVersion::parse(lowercased.trim_start_matches('v')) {
+            return Ok(Self::Partial(p, s.to_string()));
         }
         // aliases are stored with the case they were created with
         Ok(Self::Alias(s.to_string()))
@@ -36,16 +40,52 @@ impl UserVersion {
     pub fn to_str(&self) -> String {
         match self {
             UserVersion::Version(v) => format!("v{v}"),
+            UserVersion::Partial(_, s) => s.to_string(),
             UserVersion::Alias(a) => a.to_string(),
             UserVersion::Latest(c) => format!("latest-{c}"),
         }
     }
 
-    /// Convert to a version. Aliases are looked up in `aliases_dir`
-    pub fn to_version<P: AsRef<path::Path>>(&self, aliases_dir: P) -> anyhow::Result<DartVersion> {
+    /// Name to show for the `version` this got resolved to
+    pub fn resolved_name(&self, version: &DartVersion) -> String {
+        match self {
+            UserVersion::Partial(..) => format!("v{version}"),
+            other => other.to_str(),
+        }
+    }
+
+    /// All installed versions a partial version can stand for, oldest first. `None` for anything
+    /// else, including an alias that looks like a partial version
+    pub fn partial_matches(
+        &self,
+        aliases_dir: &path::Path,
+        installation_dir: &path::Path,
+    ) -> anyhow::Result<Option<Vec<DartVersion>>> {
+        match self {
+            UserVersion::Partial(partial, name) if !alias_path(aliases_dir, name)?.exists() => {
+                Ok(Some(partial.matching(list_versions(installation_dir)?)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Convert to a version. Aliases are looked up in `aliases_dir`, partial versions resolve to
+    /// the newest match in `installation_dir`
+    pub fn to_version(
+        &self,
+        aliases_dir: &path::Path,
+        installation_dir: &path::Path,
+    ) -> anyhow::Result<DartVersion> {
+        if let Some(mut matches) = self.partial_matches(aliases_dir, installation_dir)? {
+            return matches.pop().with_context(|| {
+                format!(
+                    "No installed version matches `{self}`. Install one with `dsm install {self}`"
+                )
+            });
+        }
         match self {
             UserVersion::Version(a) => Ok(*a),
-            UserVersion::Alias(a) => {
+            UserVersion::Partial(_, a) | UserVersion::Alias(a) => {
                 let alias: Alias = alias_path(aliases_dir, a)?
                     .as_path()
                     .try_into()
@@ -155,9 +195,37 @@ mod tests {
         let version = DartVersion::parse("3.0.3").unwrap();
         crate::alias::create_alias(aliases.clone(), installs, &version, "Pinned").unwrap();
 
-        let resolve = |s: &str| UserVersion::parse(s).unwrap().to_version(&aliases);
+        let resolve = |s: &str| {
+            UserVersion::parse(s)
+                .unwrap()
+                .to_version(&aliases, &dir.path().join("installs"))
+        };
         assert_eq!(resolve("Pinned").unwrap(), version);
         assert_eq!(resolve("v3.0.3").unwrap(), version);
         assert!(resolve("missing").is_err());
+    }
+
+    #[test]
+    fn partial_version_resolves_to_newest_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (installs, aliases) = (dir.path().join("installs"), dir.path().join("aliases"));
+        for v in ["3.0.3", "3.0.7", "3.1.0", "3.2.0-1.0.dev"] {
+            std::fs::create_dir_all(installs.join(v)).unwrap();
+        }
+        let resolve = |s: &str| {
+            let version = UserVersion::parse(s).unwrap();
+            version.to_version(&aliases, &installs).map(|v| v.to_str())
+        };
+        assert_eq!(resolve("3.0").unwrap(), "3.0.7");
+        assert_eq!(resolve("v3.0").unwrap(), "3.0.7");
+        assert_eq!(resolve("3").unwrap(), "3.1.0");
+        assert!(resolve("3.2").is_err());
+        assert!(resolve("2").is_err());
+
+        // aliases could always have such names, so they come first
+        let version = DartVersion::parse("3.0.3").unwrap();
+        crate::alias::create_alias(aliases.clone(), installs.clone(), &version, "3.0").unwrap();
+        assert_eq!(resolve("3.0").unwrap(), "3.0.3");
+        assert_eq!(resolve("3").unwrap(), "3.1.0");
     }
 }

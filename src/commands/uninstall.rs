@@ -19,9 +19,23 @@ impl super::Command for Uninstall {
             );
         }
 
+        // never guess which one to delete
+        let matches = self
+            .version
+            .partial_matches(&config.aliases_dir(), &config.installation_dir())?
+            .unwrap_or_default();
+        if matches.len() > 1 {
+            let matches: Vec<_> = matches.iter().map(|v| v.to_str()).collect();
+            anyhow::bail!(
+                "Multiple installed versions match `{}`: {}. Provide the full version",
+                self.version,
+                matches.join(", ")
+            );
+        }
+
         let version = self
             .version
-            .to_version(config.aliases_dir())
+            .to_version(&config.aliases_dir(), &config.installation_dir())
             .with_context(|| "Unable to resolve version")?;
         let p = config.installation_dir().join(version.to_string());
         if !p.exists() {
@@ -57,7 +71,7 @@ impl super::Command for Uninstall {
 
         println!(
             "Successfully uninstalled Dart SDK version {} from system",
-            Paint::green(&self.version)
+            Paint::green(self.version.resolved_name(&version))
         );
         if is_current {
             eprintln!(

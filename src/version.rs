@@ -109,6 +109,48 @@ impl Version {
     }
 }
 
+/// A version without the patch or minor part, like `3.0` or `3`. Only matches stable versions
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PartialVersion {
+    major: u32,
+    minor: Option<u32>,
+}
+
+impl PartialVersion {
+    pub fn parse(s: &str) -> Option<Self> {
+        let (major, minor) = match s.split_once('.') {
+            Some((major, minor)) => (major, Some(minor.parse().ok()?)),
+            None => (s, None),
+        };
+        let partial = Self {
+            major: major.parse().ok()?,
+            minor,
+        };
+        // same as for full versions, `03` or `+3` are not valid
+        (partial.to_string() == s).then_some(partial)
+    }
+
+    /// All stable versions that match, oldest first
+    pub fn matching(&self, versions: impl IntoIterator<Item = Version>) -> Vec<Version> {
+        let mut versions: Vec<Version> = versions
+            .into_iter()
+            .filter(|v| v.channel() == Channel::Stable)
+            .filter(|v| v.major == self.major && self.minor.is_none_or(|minor| v.minor == minor))
+            .collect();
+        versions.sort();
+        versions
+    }
+}
+
+impl std::fmt::Display for PartialVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.minor {
+            Some(minor) => write!(f, "{}.{minor}", self.major),
+            None => write!(f, "{}", self.major),
+        }
+    }
+}
+
 /// Split into exactly 3 parts
 fn split_dots(s: &str) -> Option<[&str; 3]> {
     s.split('.').collect::<Vec<_>>().try_into().ok()
@@ -197,6 +239,40 @@ mod tests {
         ] {
             assert!(Version::parse(s).is_err(), "`{s}` was accepted");
         }
+    }
+
+    #[test]
+    fn parses_partial_versions() {
+        for s in ["3", "3.0", "2.19", "0.8"] {
+            assert_eq!(PartialVersion::parse(s).unwrap().to_string(), s);
+        }
+        for s in [
+            "", ".", "3.", ".3", "3.0.3", "03", "3.00", "+3", "3.x", "3 ", "3-dev", "v3",
+        ] {
+            assert!(PartialVersion::parse(s).is_none(), "`{s}` was accepted");
+        }
+    }
+
+    #[test]
+    fn partial_versions_match_stable_versions() {
+        let versions = [
+            "3.10.0",
+            "3.1.9",
+            "3.1.10",
+            "3.1.0-63.1.beta",
+            "3.11.0-1.0.dev",
+            "2.19.6",
+        ]
+        .map(|s| Version::parse(s).unwrap());
+        let matching = |s: &str| {
+            let versions = PartialVersion::parse(s).unwrap().matching(versions);
+            versions.iter().map(Version::to_string).collect::<Vec<_>>()
+        };
+        assert_eq!(matching("3.1"), ["3.1.9", "3.1.10"]);
+        assert_eq!(matching("3"), ["3.1.9", "3.1.10", "3.10.0"]);
+        assert_eq!(matching("2"), ["2.19.6"]);
+        assert!(matching("3.11").is_empty());
+        assert!(matching("1").is_empty());
     }
 
     #[test]

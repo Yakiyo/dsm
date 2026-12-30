@@ -85,6 +85,16 @@ $ dsm install latest-dev # or dsm install latest/dev
 $ dsm install latest # same as latest-stable or latest/stable
 ```
 
+The patch or minor part of a version can be left out to get the newest matching stable version.
+```bash
+$ dsm install 3.0 # newest 3.0.x
+
+$ dsm install 3 # newest 3.x
+```
+This works for `use`, `alias` and `uninstall` too, where it matches installed versions. `uninstall` asks for the full version if there is more than one match.
+
+`install` asks google for the newest version each time. Use the `--no-update` flag to look it up in the list saved by the last `dsm ls-remote` instead, which might be outdated. The sdk itself is still downloaded.
+
 Downloads are verified with the checksums published by google. To install without checking, for example if the checksum is not available, use the `--ignore-checksum` flag.
 
 Then use the `use` command to activate it

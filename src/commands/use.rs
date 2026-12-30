@@ -7,7 +7,7 @@ use yansi::Paint;
 
 #[derive(clap::Args, Debug, Default)]
 pub struct Use {
-    /// The version to use
+    /// The version to use. Partial versions like `3.0` use the newest matching installed one
     version: UserVersion,
 
     /// Remain silent if the current version is the same as the one to be used
@@ -18,7 +18,9 @@ pub struct Use {
 impl super::Command for Use {
     fn run(self, config: Config) -> anyhow::Result<()> {
         // let dirs = config.root_with_default();
-        let version = self.version.to_version(config.aliases_dir())?;
+        let version = self
+            .version
+            .to_version(&config.aliases_dir(), &config.installation_dir())?;
         let version_path = config.installation_dir().join(version.to_str());
         if !version_path.exists() {
             return Err(anyhow::anyhow!(
@@ -39,7 +41,7 @@ impl super::Command for Use {
         )?;
         println!(
             "Successfully set {} as current version",
-            Paint::cyan(&self.version)
+            Paint::cyan(self.version.resolved_name(&version))
         );
 
         Ok(())
