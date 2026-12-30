@@ -1,6 +1,7 @@
 use crate::arch::Arch;
 use crate::config::{Config, EnsurePath};
 use crate::http::fetch_bytes;
+use crate::index;
 use crate::platform::platform_name;
 use crate::user_version::UserVersion;
 use crate::version::Version;
@@ -20,16 +21,25 @@ pub struct Install {
     /// Install without verifying the checksum of the downloaded file
     #[clap(long = "ignore-checksum")]
     pub ignore_checksum: bool,
+
+    /// Look up partial and latest versions in the saved list instead of asking google, even if
+    /// it is old. Does not apply if there is none
+    #[clap(long = "no-update")]
+    pub no_update: bool,
 }
 
 impl super::Command for Install {
     fn run(self, config: Config) -> anyhow::Result<()> {
         let version = match self.version {
             UserVersion::Version(v) => v,
-            UserVersion::Partial(p, _) => crate::index::newest_matching(&p)?,
             UserVersion::Alias(_) => {
                 anyhow::bail!("Invalid version string provided. Must be a valid semver")
             }
+            version if self.no_update => {
+                let index_file = config.root_with_default().join("index.json");
+                index::newest_saved(&index_file, &version)?
+            }
+            UserVersion::Partial(p, _) => index::newest_matching(&p)?,
             UserVersion::Latest(c) => UserVersion::resolve_latest(&c)?,
         };
 

@@ -5,6 +5,7 @@
 
 use crate::config::EnsurePath;
 use crate::http;
+use crate::user_version::UserVersion;
 use crate::version::{Channel, PartialVersion, Version};
 use anyhow::Context;
 use std::collections::BTreeMap;
@@ -76,6 +77,23 @@ pub fn newest_matching(partial: &PartialVersion) -> anyhow::Result<Version> {
         .matching(parse_versions(&names, Channel::Stable))
         .pop()
         .with_context(|| format!("There is no stable version matching `{partial}`"))
+}
+
+/// Get the newest version in the saved index that `version` can stand for. The index is only
+/// fetched if there is no saved one
+pub fn newest_saved(file: &Path, version: &UserVersion) -> anyhow::Result<Version> {
+    let versions = available_versions(file, true)?;
+    match version {
+        UserVersion::Version(v) => Some(*v),
+        UserVersion::Partial(partial, _) => partial.matching(versions).pop(),
+        UserVersion::Latest(channel) => versions.into_iter().rfind(|v| v.channel() == *channel),
+        UserVersion::Alias(_) => None,
+    }
+    .with_context(|| {
+        format!(
+            "The saved list has no version matching `{version}`. Try again without `--no-update`"
+        )
+    })
 }
 
 /// Parse the versions of a channel, skipping other entries like `latest` or `29803`.
@@ -189,6 +207,31 @@ mod tests {
             [Version::parse("3.1.0-63.1.beta").unwrap()]
         );
         assert!(parse_page(&serde_json::json!({}), "x").is_empty());
+    }
+
+    #[test]
+    fn resolves_from_saved_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("index.json");
+        let index = Index::from([
+            (
+                "stable".into(),
+                vec!["3.0.2".into(), "3.0.1".into(), "3.1.0".into()],
+            ),
+            ("dev".into(), vec!["3.2.0-1.0.dev".into()]),
+        ]);
+        write_index(&file, &index).unwrap();
+
+        let resolve = |s: &str| {
+            let version = UserVersion::parse(s).unwrap();
+            newest_saved(&file, &version).map(|v| v.to_string())
+        };
+        assert_eq!(resolve("3.0").unwrap(), "3.0.2");
+        assert_eq!(resolve("3").unwrap(), "3.1.0");
+        assert_eq!(resolve("latest").unwrap(), "3.1.0");
+        assert_eq!(resolve("latest-dev").unwrap(), "3.2.0-1.0.dev");
+        assert!(resolve("latest-beta").is_err());
+        assert!(resolve("3.2").is_err());
     }
 
     #[test]
