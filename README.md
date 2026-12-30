@@ -48,11 +48,11 @@ The `dsm env <SHELL>` command is used for setting up shell. Currently powershell
 ### Bash/Zsh
 Add the following to your `.bashrc` or `.zshrc` file.
 ```bash
-eval $(dsm env bash)
+eval "$(dsm env bash)"
 # or for zsh
-eval $(dsm env zsh)
+eval "$(dsm env zsh)"
 ```
-Windows users using Git Bash should check out this issue: https://github.com/Yakiyo/dsm/issues/20
+This works in Git Bash on windows too.
 
 ### Fish
 Create `~/.config/fish/conf.d/dsm.fish` and add the following.
@@ -70,7 +70,7 @@ You can view the path to your profile with the `$PROFILE` variable.
 ### Command Prompt
 Create a [startup script](https://superuser.com/questions/144347/is-there-windows-equivalent-to-the-bashrc-file-in-linux/144348#144348) and add the following.
 ```batch
-FOR /f "tokens=*" %i IN ('dsm env cmd') DO CALL %i
+FOR /f "tokens=*" %%i IN ('dsm env cmd') DO CALL %%i
 ```
 ## Usage
 
@@ -113,7 +113,7 @@ Dsm logs additional information throughout the program. The level of the emitted
 
 The default is error. If `info` is set, then all logs of level info, warn and error will be emitted. Similar for the others too. See the docs at [`env_logger`](https://docs.rs/env_logger/0.10.0/env_logger/#enabling-logging) for additional details
 
-Colors can be disabled either via the `--disable-colors` flag or by setting `DSM_LOG_STYLE` env to "never".
+Colors can be disabled either via the `--no-colors` flag or by setting `DSM_LOG_STYLE` env to "never".
 
 ## Contributing
 Contributions are always welcome. You can start with any of the open [issues](https://github.com/Yakiyo/dsm/issues) to work on. For adding a new feature, please open an issue before working on it in order to discuss it. Feature commits are prefered so please open individual prs for individual features instead of doing several feature additions/changes in a single pull request. For any changes, add a changeset via `pnpm changeset` if its applicable. 

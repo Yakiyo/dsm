@@ -36,7 +36,7 @@ pub struct Config {
         value_name = "DSM_BIN",
         hide_env_values = true
     )]
-    bin: Option<path::PathBuf>,
+    pub bin: Option<path::PathBuf>,
 
     /// Disable colors in output
     #[clap(
