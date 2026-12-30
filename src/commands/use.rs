@@ -50,9 +50,8 @@ impl super::Command for Use {
 fn replace_symlink(version_dir: path::PathBuf, bin: path::PathBuf) -> anyhow::Result<()> {
     let from = version_dir.join("bin");
     let to = bin;
-    if to.exists() {
-        log::debug!("Removing previous link");
-        std::fs::remove_dir_all(&to).with_context(|| "Failed to remove previous link")?;
+    if fs::remove_link(&to).with_context(|| "Failed to remove previous link")? {
+        log::debug!("Removed previous link");
     }
     fs::symlink_dir(from, to).with_context(|| "Failed to hard link executable.")?;
     Ok(())
