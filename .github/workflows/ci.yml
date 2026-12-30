@@ -1,6 +1,14 @@
 name: ci
 
-on: [ pull_request, push ]
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+# a new push to a pull request replaces the run of the previous one
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
