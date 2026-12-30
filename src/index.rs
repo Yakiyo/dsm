@@ -5,7 +5,7 @@
 
 use crate::config::EnsurePath;
 use crate::http;
-use crate::version::{Channel, Version};
+use crate::version::{Channel, PartialVersion, Version};
 use anyhow::Context;
 use std::collections::BTreeMap;
 use std::fs;
@@ -66,6 +66,16 @@ pub fn available_versions(file: &Path, no_update: bool) -> anyhow::Result<Vec<Ve
         .collect();
     versions.sort();
     Ok(versions)
+}
+
+/// Get the newest available version that matches. Does not use the cache, as that could miss a
+/// version released today
+pub fn newest_matching(partial: &PartialVersion) -> anyhow::Result<Version> {
+    let names = fetch_channel(Channel::Stable).context("Failed to fetch available versions")?;
+    partial
+        .matching(parse_versions(&names, Channel::Stable))
+        .pop()
+        .with_context(|| format!("There is no stable version matching `{partial}`"))
 }
 
 /// Parse the versions of a channel, skipping other entries like `latest` or `29803`.

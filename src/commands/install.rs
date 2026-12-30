@@ -14,7 +14,7 @@ use zip::read::ZipArchive;
 
 #[derive(clap::Args, Debug, Default)]
 pub struct Install {
-    /// The version to install.
+    /// The version to install. Partial versions like `3.0` install the newest matching one
     pub version: UserVersion,
 
     /// Install without verifying the checksum of the downloaded file
@@ -26,6 +26,7 @@ impl super::Command for Install {
     fn run(self, config: Config) -> anyhow::Result<()> {
         let version = match self.version {
             UserVersion::Version(v) => v,
+            UserVersion::Partial(p, _) => crate::index::newest_matching(&p)?,
             UserVersion::Alias(_) => {
                 anyhow::bail!("Invalid version string provided. Must be a valid semver")
             }
